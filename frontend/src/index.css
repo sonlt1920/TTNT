@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+  }
+  .field-input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800
+      shadow-xs transition outline-none placeholder:text-slate-400
+      focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 disabled:bg-slate-100;
+  }
+}
