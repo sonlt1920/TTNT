@@ -1,111 +1,102 @@
-"""Thuật toán Tuna Swarm Optimization (TSO) và các hàm benchmark."""
 import numpy as np
 
 
-# ----------------------------------------------------------------------------
-# Hàm mục tiêu (nhận ma trận (N, dim) hoặc vector (dim,), trả về fitness)
-# ----------------------------------------------------------------------------
-def sphere(x):
+def ham_sphere(x):
     return np.sum(x**2, axis=-1)
 
 
-def rastrigin(x):
-    return 10 * x.shape[-1] + np.sum(x**2 - 10 * np.cos(2 * np.pi * x), axis=-1)
+def ham_rastrigin(x):
+    D = x.shape[-1]
+    return 10 * D + np.sum(x**2 - 10 * np.cos(2 * np.pi * x), axis=-1)
 
 
-def ackley(x):
-    d = x.shape[-1]
-    s1 = np.sum(x**2, axis=-1) / d
-    s2 = np.sum(np.cos(2 * np.pi * x), axis=-1) / d
+def ham_ackley(x):
+    D = x.shape[-1]
+    s1 = np.sum(x**2, axis=-1) / D
+    s2 = np.sum(np.cos(2 * np.pi * x), axis=-1) / D
     return -20 * np.exp(-0.2 * np.sqrt(s1)) - np.exp(s2) + 20 + np.e
 
 
-def rosenbrock(x):
+def ham_rosenbrock(x):
     return np.sum(100 * (x[..., 1:] - x[..., :-1] ** 2) ** 2 + (1 - x[..., :-1]) ** 2, axis=-1)
 
 
-def griewank(x):
+def ham_griewank(x):
     i = np.sqrt(np.arange(1, x.shape[-1] + 1))
     return 1 + np.sum(x**2, axis=-1) / 4000 - np.prod(np.cos(x / i), axis=-1)
 
 
-OBJECTIVES = {
-    "sphere": {"name": "Sphere", "func": sphere, "lb": -100, "ub": 100},
-    "rastrigin": {"name": "Rastrigin", "func": rastrigin, "lb": -5.12, "ub": 5.12},
-    "ackley": {"name": "Ackley", "func": ackley, "lb": -32.768, "ub": 32.768},
-    "rosenbrock": {"name": "Rosenbrock", "func": rosenbrock, "lb": -30, "ub": 30},
-    "griewank": {"name": "Griewank", "func": griewank, "lb": -600, "ub": 600},
+DANH_SACH_HAM = {
+    "sphere": {"ten": "Sphere", "ham": ham_sphere},
+    "rastrigin": {"ten": "Rastrigin", "ham": ham_rastrigin},
+    "ackley": {"ten": "Ackley", "ham": ham_ackley},
+    "rosenbrock": {"ten": "Rosenbrock", "ham": ham_rosenbrock},
+    "griewank": {"ten": "Griewank", "ham": ham_griewank},
 }
 
 
-# ----------------------------------------------------------------------------
-# Thuật toán TSO
-# ----------------------------------------------------------------------------
-class TunaSwarmOptimization:
-    def __init__(self, obj_func, dim, lb, ub, NP=50, t_max=200, a=0.7, z=0.05, seed=None):
-        self.obj_func = obj_func
-        self.dim = dim
-        self.lb = np.full(dim, lb, dtype=float) if np.isscalar(lb) else np.asarray(lb, dtype=float)
-        self.ub = np.full(dim, ub, dtype=float) if np.isscalar(ub) else np.asarray(ub, dtype=float)
-        self.NP = NP
-        self.t_max = t_max
+class ToiUuBayCaNgu:
+    def __init__(self, f, D, can_duoi, can_tren, N, T, a, z, hat_giong):
+        self.f = f
+        self.D = D
+        self.can_duoi = np.full(D, can_duoi, dtype=float) if np.isscalar(can_duoi) else np.asarray(can_duoi, dtype=float)
+        self.can_tren = np.full(D, can_tren, dtype=float) if np.isscalar(can_tren) else np.asarray(can_tren, dtype=float)
+        self.N = N
+        self.T = T
         self.a = a
         self.z = z
-        self.seed = seed
+        self.hat_giong = hat_giong
 
-    def optimize(self):
-        rng = np.random.default_rng(self.seed)
-        X = rng.random((self.NP, self.dim)) * (self.ub - self.lb) + self.lb
-        fitness = self.obj_func(X)
+    def toi_uu(self):
+        bo_sinh = np.random.default_rng(self.hat_giong)
+        X = bo_sinh.random((self.N, self.D)) * (self.can_tren - self.can_duoi) + self.can_duoi
+        gia_tri = self.f(X)
 
-        best_idx = np.argmin(fitness)
-        X_best = X[best_idx].copy()
-        best_fitness = fitness[best_idx]
-        convergence_curve = np.empty(self.t_max)
+        chi_so_tot = int(np.argmin(gia_tri))
+        X_tot_nhat = X[chi_so_tot].copy()
+        f_tot_nhat = float(gia_tri[chi_so_tot])
+        duong_hoi_tu = np.empty(self.T, dtype=float)
 
-        for t in range(1, self.t_max + 1):
-            sorted_idx = np.argsort(fitness)
-            X = X[sorted_idx]
-            fitness = fitness[sorted_idx]
+        for t in range(1, self.T + 1):
+            thu_tu = np.argsort(gia_tri)
+            X = X[thu_tu]
+            gia_tri = gia_tri[thu_tu]
 
-            if fitness[0] < best_fitness:
-                best_fitness = fitness[0]
-                X_best = X[0].copy()
+            ty_le = t / self.T
+            alpha1 = self.a + (1.0 - self.a) * ty_le
+            alpha2 = (1.0 - self.a) - (1.0 - self.a) * ty_le
 
-            t_ratio = t / self.t_max
-            alpha1 = self.a + (1.0 - self.a) * t_ratio
-            alpha2 = (1.0 - self.a) - (1.0 - self.a) * t_ratio
+            X_truoc = np.vstack((X[0:1], X[:-1]))
 
-            X_prev = np.vstack((X[0:1], X[:-1]))
-
-            b = rng.random((self.NP, 1))
-            l = np.exp(3.0 * np.cos(((self.t_max + 1.0 / t) - 1.0) * np.pi))
+            b = bo_sinh.random((self.N, 1))
+            l = np.exp(3.0 * np.cos(((self.T + 1.0 / t) - 1.0) * np.pi))
             beta = np.exp(b * l) * np.cos(2.0 * np.pi * b)
 
-            X_rand = rng.random((self.NP, self.dim)) * (self.ub - self.lb) + self.lb
-            target_spiral = np.where(rng.random((self.NP, 1)) < t_ratio, X_best, X_rand)
-            X_spiral = alpha1 * (target_spiral + beta * np.abs(target_spiral - X)) + alpha2 * X_prev
+            X_ngau_nhien = bo_sinh.random((self.N, self.D)) * (self.can_tren - self.can_duoi) + self.can_duoi
+            muc_tieu_xoan = np.where(bo_sinh.random((self.N, 1)) < ty_le, X_tot_nhat, X_ngau_nhien)
+            X_xoan_oc = alpha1 * (muc_tieu_xoan + beta * np.abs(muc_tieu_xoan - X)) + alpha2 * X_truoc
 
-            TF = rng.choice([-1.0, 1.0], size=(self.NP, 1))
-            p = (1.0 - t_ratio) ** t_ratio
-            X_parabolic = np.where(
-                rng.random((self.NP, 1)) < 0.5,
-                X_best + rng.random((self.NP, self.dim)) * (X_best - X) + TF * (p**2) * (X_best - X),
+            TF = bo_sinh.choice([-1.0, 1.0], size=(self.N, 1))
+            p = (1.0 - ty_le) ** ty_le
+            X_parabol = np.where(
+                bo_sinh.random((self.N, 1)) < 0.5,
+                X_tot_nhat + bo_sinh.random((self.N, self.D)) * (X_tot_nhat - X) + TF * (p**2) * (X_tot_nhat - X),
                 TF * (p**2) * X,
             )
 
-            X_foraging = np.where(rng.random((self.NP, 1)) < 0.5, X_spiral, X_parabolic)
-            X_reinit = rng.random((self.NP, self.dim)) * (self.ub - self.lb) + self.lb
-            X_new = np.where(rng.random((self.NP, 1)) < self.z, X_reinit, X_foraging)
+            X_san_moi = np.where(bo_sinh.random((self.N, 1)) < 0.5, X_xoan_oc, X_parabol)
+            X_khoi_tao = bo_sinh.random((self.N, self.D)) * (self.can_tren - self.can_duoi) + self.can_duoi
+            X_moi = np.where(bo_sinh.random((self.N, 1)) < self.z, X_khoi_tao, X_san_moi)
 
-            X = np.clip(X_new, self.lb, self.ub)
-            fitness = self.obj_func(X)
-            convergence_curve[t - 1] = best_fitness
+            X = np.clip(X_moi, self.can_duoi, self.can_tren)
+            gia_tri = self.f(X)
 
-        sorted_idx = np.argsort(fitness)
-        if fitness[sorted_idx[0]] < best_fitness:
-            best_fitness = fitness[sorted_idx[0]]
-            X_best = X[sorted_idx[0]].copy()
-            convergence_curve[-1] = best_fitness
+            chi_so_vong = int(np.argmin(gia_tri))
+            if gia_tri[chi_so_vong] < f_tot_nhat:
+                f_tot_nhat = float(gia_tri[chi_so_vong])
+                X_tot_nhat = X[chi_so_vong].copy()
 
-        return X_best, float(best_fitness), convergence_curve
+            duong_hoi_tu[t - 1] = f_tot_nhat
+
+        so_danh_gia = self.N * (self.T + 1)
+        return X_tot_nhat, f_tot_nhat, duong_hoi_tu, so_danh_gia

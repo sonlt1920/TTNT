@@ -1,143 +1,230 @@
-"""API Flask cho thuật toán Tuna Swarm Optimization.
-
-Chạy:  python app.py   →  http://127.0.0.1:5000
-- GET  /api/functions : danh sách hàm mục tiêu + cận mặc định
-- POST /api/optimize  : chạy TSO, trả về kết quả
-Nếu đã build frontend (frontend/dist) thì Flask phục vụ luôn giao diện tại "/".
-"""
 import os
+import sys
 import time
 from pathlib import Path
-
 import numpy as np
 from flask import Flask, jsonify, request, send_from_directory
 
-from tso import OBJECTIVES, TunaSwarmOptimization
+THU_MUC_BACKEND = Path(__file__).resolve().parent
+if str(THU_MUC_BACKEND) not in sys.path:
+    sys.path.insert(0, str(THU_MUC_BACKEND))
 
-DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+from clonalg import ChonLocDongVoTinh
+from tso import DANH_SACH_HAM, ToiUuBayCaNgu
 
-# Giới hạn để tránh request làm treo server
-MAX_DIM = 1000
-MAX_NP = 2000
-MAX_T = 20000
-MAX_WORK = 5e8  # dim * NP * t_max
-MAX_CURVE_POINTS = 1000
+THU_MUC_GIAO_DIEN = THU_MUC_BACKEND.parent / "frontend" / "dist"
 
-app = Flask(__name__, static_folder=None)
+GIOI_HAN_D = 1000
+GIOI_HAN_N = 2000
+GIOI_HAN_T = 20000
+GIOI_HAN_KHOI_LUONG = 5e8
+GIOI_HAN_DIEM_BIEU_DO = 1000
+
+DANH_SACH_THUAT_TOAN = {
+    "tso": {
+        "ma": "tso",
+        "ten": "Tuna Swarm Optimization (TSO)",
+        "ten_ngan": "TSO",
+    },
+    "clonalg": {
+        "ma": "clonalg",
+        "ten": "Clonal Selection Algorithm (CLONALG)",
+        "ten_ngan": "CLONALG",
+    },
+}
+
+ung_dung = Flask(__name__, static_folder=None)
 
 
-@app.get("/api/functions")
-def list_functions():
+@ung_dung.get("/api/thuat-toan")
+def lay_danh_sach_thuat_toan():
+    return jsonify(list(DANH_SACH_THUAT_TOAN.values()))
+
+
+@ung_dung.get("/api/ham-muc-tieu")
+def lay_danh_sach_ham():
     return jsonify([
-        {"id": key, "name": f["name"], "lb": f["lb"], "ub": f["ub"]}
-        for key, f in OBJECTIVES.items()
+        {"ma": ma, "ten": thong_tin["ten"]}
+        for ma, thong_tin in DANH_SACH_HAM.items()
     ])
 
 
-def _parse(body):
-    errors = []
+def phan_tich_du_lieu(du_lieu):
+    danh_sach_loi = []
 
-    def get(key, cast, label, required=True):
-        raw = body.get(key)
-        if raw is None or raw == "":
-            if required:
-                errors.append(f"Thiếu {label}.")
+    def doc_so(khoa, kieu, nhan, bat_buoc=True):
+        gia_tri_tho = du_lieu.get(khoa)
+        if gia_tri_tho is None or gia_tri_tho == "":
+            if bat_buoc:
+                danh_sach_loi.append(f"Thiếu {nhan}.")
+            return None
+        if isinstance(gia_tri_tho, bool):
+            danh_sach_loi.append(f"{nhan} phải là số {'nguyên' if kieu is int else 'thực'}.")
             return None
         try:
-            val = cast(raw)
-            if cast is int and float(raw) != val:
+            so = kieu(gia_tri_tho)
+            if kieu is int and float(gia_tri_tho) != so:
                 raise ValueError
-            if not np.isfinite(val):
+            if not np.isfinite(so):
                 raise ValueError
-            return val
-        except (TypeError, ValueError):
-            errors.append(f"{label} phải là số {'nguyên' if cast is int else 'thực'}.")
+            return so
+        except (TypeError, ValueError, OverflowError):
+            danh_sach_loi.append(f"{nhan} phải là số {'nguyên' if kieu is int else 'thực'}.")
             return None
 
-    p = {
-        "function": body.get("function"),
-        "dim": get("dim", int, "Số chiều (dim)"),
-        "lb": get("lb", float, "Cận dưới (lb)"),
-        "ub": get("ub", float, "Cận trên (ub)"),
-        "NP": get("NP", int, "Kích thước quần thể (NP)"),
-        "t_max": get("t_max", int, "Số vòng lặp (t_max)"),
-        "a": get("a", float, "Hệ số a"),
-        "z": get("z", float, "Xác suất z"),
-        "seed": get("seed", int, "Seed", required=False),
+    thuat_toan = du_lieu.get("thuat_toan")
+    if thuat_toan not in DANH_SACH_THUAT_TOAN:
+        danh_sach_loi.append("Chưa chọn thuật toán hợp lệ (tso hoặc clonalg).")
+
+    tham_so = {
+        "thuat_toan": thuat_toan,
+        "ham_muc_tieu": du_lieu.get("ham_muc_tieu"),
+        "D": doc_so("D", int, "Số chiều (D)"),
+        "can_duoi": doc_so("can_duoi", float, "Cận dưới (lb)"),
+        "can_tren": doc_so("can_tren", float, "Cận trên (ub)"),
+        "N": doc_so("N", int, "Kích thước quần thể (N)"),
+        "T": doc_so("T", int, "Số vòng lặp (T)"),
+        "hat_giong": doc_so("hat_giong", int, "Hạt giống ngẫu nhiên", bat_buoc=False),
     }
 
-    if p["function"] not in OBJECTIVES:
-        errors.append("Hàm mục tiêu không hợp lệ.")
-    if p["dim"] is not None and not 1 <= p["dim"] <= MAX_DIM:
-        errors.append(f"Số chiều phải trong [1, {MAX_DIM}].")
-    if p["function"] == "rosenbrock" and p["dim"] is not None and p["dim"] < 2:
-        errors.append("Hàm Rosenbrock cần số chiều ≥ 2.")
-    if p["NP"] is not None and not 2 <= p["NP"] <= MAX_NP:
-        errors.append(f"Kích thước quần thể phải trong [2, {MAX_NP}].")
-    if p["t_max"] is not None and not 1 <= p["t_max"] <= MAX_T:
-        errors.append(f"Số vòng lặp phải trong [1, {MAX_T}].")
-    if p["lb"] is not None and p["ub"] is not None and p["lb"] >= p["ub"]:
-        errors.append("Cận dưới phải nhỏ hơn cận trên.")
-    for k, label in (("a", "Hệ số a"), ("z", "Xác suất z")):
-        if p[k] is not None and not 0 <= p[k] <= 1:
-            errors.append(f"{label} phải nằm trong [0, 1].")
-    if p["seed"] is not None and p["seed"] < 0:
-        errors.append("Seed phải ≥ 0.")
-    if not errors and p["dim"] * p["NP"] * p["t_max"] > MAX_WORK:
-        errors.append("Bài toán quá lớn (dim × NP × t_max vượt giới hạn). Hãy giảm tham số.")
-    return p, errors
+    if thuat_toan == "tso":
+        tham_so["a"] = doc_so("a", float, "Hệ số a")
+        tham_so["z"] = doc_so("z", float, "Xác suất z")
+    elif thuat_toan == "clonalg":
+        tham_so["n"] = doc_so("n", int, "Số kháng thể chọn lọc (n)")
+        tham_so["beta"] = doc_so("beta", float, "Hệ số nhân bản (β)")
+        tham_so["rho"] = doc_so("rho", float, "Hệ số đột biến (ρ)")
+        tham_so["d"] = doc_so("d", int, "Số cá thể thay thế (d)")
+
+    if tham_so["ham_muc_tieu"] not in DANH_SACH_HAM:
+        danh_sach_loi.append("Chưa chọn hàm mục tiêu hợp lệ.")
+    if tham_so["D"] is not None and not 1 <= tham_so["D"] <= GIOI_HAN_D:
+        danh_sach_loi.append(f"Số chiều (D) phải trong [1, {GIOI_HAN_D}].")
+    if tham_so["ham_muc_tieu"] == "rosenbrock" and tham_so["D"] is not None and tham_so["D"] < 2:
+        danh_sach_loi.append("Hàm Rosenbrock cần số chiều D ≥ 2.")
+    if tham_so["N"] is not None and not 2 <= tham_so["N"] <= GIOI_HAN_N:
+        danh_sach_loi.append(f"Kích thước quần thể (N) phải trong [2, {GIOI_HAN_N}].")
+    if tham_so["T"] is not None and not 1 <= tham_so["T"] <= GIOI_HAN_T:
+        danh_sach_loi.append(f"Số vòng lặp (T) phải trong [1, {GIOI_HAN_T}].")
+    if tham_so["can_duoi"] is not None and tham_so["can_tren"] is not None:
+        if tham_so["can_duoi"] >= tham_so["can_tren"]:
+            danh_sach_loi.append("Cận dưới phải nhỏ hơn cận trên.")
+        elif not np.isfinite(tham_so["can_tren"] - tham_so["can_duoi"]):
+            danh_sach_loi.append("Khoảng cách giữa cận trên và cận dưới quá lớn.")
+    if tham_so["hat_giong"] is not None and tham_so["hat_giong"] < 0:
+        danh_sach_loi.append("Hạt giống ngẫu nhiên phải ≥ 0.")
+
+    if thuat_toan == "tso":
+        for k, nhan in (("a", "Hệ số a"), ("z", "Xác suất z")):
+            if tham_so[k] is not None and not 0 <= tham_so[k] <= 1:
+                danh_sach_loi.append(f"{nhan} phải nằm trong [0, 1].")
+    elif thuat_toan == "clonalg":
+        if tham_so["n"] is not None and tham_so["N"] is not None and not 1 <= tham_so["n"] <= tham_so["N"]:
+            danh_sach_loi.append("Số kháng thể chọn lọc (n) phải trong [1, N].")
+        if tham_so["beta"] is not None and not 0.1 <= tham_so["beta"] <= 10:
+            danh_sach_loi.append("Hệ số nhân bản (β) phải trong [0.1, 10].")
+        if tham_so["rho"] is not None and not 0.1 <= tham_so["rho"] <= 10:
+            danh_sach_loi.append("Hệ số đột biến (ρ) phải trong [0.1, 10].")
+        if tham_so["d"] is not None and tham_so["N"] is not None and not 0 <= tham_so["d"] < tham_so["N"]:
+            danh_sach_loi.append("Số cá thể thay thế (d) phải trong [0, N - 1].")
+
+    if not danh_sach_loi:
+        khoi_luong = tham_so["D"] * tham_so["N"] * tham_so["T"]
+        if thuat_toan == "clonalg":
+            thu_hang = np.arange(1, tham_so["n"] + 1, dtype=float)
+            tong_ban_sao = int(np.sum(np.minimum(200, np.maximum(1, np.round(tham_so["beta"] * tham_so["N"] / thu_hang)))))
+            khoi_luong = tham_so["D"] * (tong_ban_sao + tham_so["d"]) * tham_so["T"]
+        if khoi_luong > GIOI_HAN_KHOI_LUONG:
+            danh_sach_loi.append("Bài toán quá lớn so với giới hạn máy chủ. Hãy giảm D, N, T hoặc β.")
+
+    return tham_so, danh_sach_loi
 
 
-@app.post("/api/optimize")
-def optimize():
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict):
-        return jsonify({"error": "Body phải là JSON object.", "details": []}), 400
+@ung_dung.post("/api/toi-uu")
+def chay_toi_uu():
+    du_lieu = request.get_json(silent=True)
+    if not isinstance(du_lieu, dict):
+        return jsonify({"loi": "Dữ liệu gửi lên phải là JSON hợp lệ.", "chi_tiet": []}), 400
 
-    p, errors = _parse(body)
-    if errors:
-        return jsonify({"error": "Dữ liệu không hợp lệ.", "details": errors}), 400
+    tham_so, danh_sach_loi = phan_tich_du_lieu(du_lieu)
+    if danh_sach_loi:
+        return jsonify({"loi": "Dữ liệu đầu vào chưa hợp lệ.", "chi_tiet": danh_sach_loi}), 400
 
-    obj = OBJECTIVES[p["function"]]
-    tso = TunaSwarmOptimization(
-        obj_func=obj["func"], dim=p["dim"], lb=p["lb"], ub=p["ub"],
-        NP=p["NP"], t_max=p["t_max"], a=p["a"], z=p["z"], seed=p["seed"],
-    )
+    thong_tin_ham = DANH_SACH_HAM[tham_so["ham_muc_tieu"]]
+    thong_tin_tt = DANH_SACH_THUAT_TOAN[tham_so["thuat_toan"]]
 
-    start = time.perf_counter()
-    x_best, best_fitness, curve = tso.optimize()
-    elapsed_ms = (time.perf_counter() - start) * 1000
+    bat_dau = time.perf_counter()
+    if tham_so["thuat_toan"] == "clonalg":
+        bo_giai = ChonLocDongVoTinh(
+            f=thong_tin_ham["ham"],
+            D=tham_so["D"],
+            can_duoi=tham_so["can_duoi"],
+            can_tren=tham_so["can_tren"],
+            N=tham_so["N"],
+            T=tham_so["T"],
+            n=tham_so["n"],
+            beta=tham_so["beta"],
+            rho=tham_so["rho"],
+            d=tham_so["d"],
+            hat_giong=tham_so["hat_giong"],
+        )
+    else:
+        bo_giai = ToiUuBayCaNgu(
+            f=thong_tin_ham["ham"],
+            D=tham_so["D"],
+            can_duoi=tham_so["can_duoi"],
+            can_tren=tham_so["can_tren"],
+            N=tham_so["N"],
+            T=tham_so["T"],
+            a=tham_so["a"],
+            z=tham_so["z"],
+            hat_giong=tham_so["hat_giong"],
+        )
 
-    # Rút gọn đường hội tụ để payload nhỏ (giữ điểm cuối)
-    n = len(curve)
-    idx = np.unique(np.linspace(0, n - 1, min(n, MAX_CURVE_POINTS)).astype(int))
+    X_tot_nhat, f_tot_nhat, duong_hoi_tu, so_danh_gia = bo_giai.toi_uu()
+    thoi_gian_ms = (time.perf_counter() - bat_dau) * 1000
+
+    if not np.isfinite(f_tot_nhat) or not np.all(np.isfinite(X_tot_nhat)) or not np.all(np.isfinite(duong_hoi_tu)):
+        return jsonify({
+            "loi": "Giá trị tính toán bị tràn số.",
+            "chi_tiet": ["Hãy thu hẹp khoảng cận dưới và cận trên."],
+        }), 400
+
+    so_diem = len(duong_hoi_tu)
+    chi_so = np.unique(np.linspace(0, so_diem - 1, min(so_diem, GIOI_HAN_DIEM_BIEU_DO)).astype(int))
 
     return jsonify({
-        "function": obj["name"],
-        "params": p,
-        "best_fitness": best_fitness,
-        "x_best": x_best.tolist(),
-        "convergence": {
-            "iteration": (idx + 1).tolist(),
-            "best": curve[idx].tolist(),
+        "thuat_toan": thong_tin_tt["ma"],
+        "ten_thuat_toan": thong_tin_tt["ten"],
+        "ten_ngan": thong_tin_tt["ten_ngan"],
+        "ten_ham": thong_tin_ham["ten"],
+        "tham_so": tham_so,
+        "f_tot_nhat": f_tot_nhat,
+        "X_tot_nhat": X_tot_nhat.tolist(),
+        "hoi_tu": {
+            "vong_lap": (chi_so + 1).tolist(),
+            "gia_tri": duong_hoi_tu[chi_so].tolist(),
         },
-        "iterations": n,
-        "evaluations": p["NP"] * (n + 1),
-        "elapsed_ms": elapsed_ms,
+        "so_vong_lap": so_diem,
+        "so_danh_gia": int(so_danh_gia),
+        "thoi_gian_ms": thoi_gian_ms,
     })
 
 
-# ---------------- phục vụ frontend đã build (tuỳ chọn) ----------------
-@app.get("/")
-@app.get("/<path:path>")
-def frontend(path="index.html"):
-    if not DIST_DIR.exists():
-        return ("Chưa build frontend. Chạy `npm run dev` trong thư mục frontend "
-                "rồi mở http://localhost:5173"), 404
-    if (DIST_DIR / path).is_file():
-        return send_from_directory(DIST_DIR, path)
-    return send_from_directory(DIST_DIR, "index.html")
+@ung_dung.get("/")
+@ung_dung.get("/<path:duong_dan>")
+def phuc_vu_giao_dien(duong_dan="index.html"):
+    if duong_dan == "api" or duong_dan.startswith("api/"):
+        return jsonify({"loi": "Không tìm thấy đường dẫn API.", "chi_tiet": []}), 404
+    if not THU_MUC_GIAO_DIEN.exists():
+        return "Chưa biên dịch giao diện. Hãy chạy npm run build trong thư mục frontend.", 404
+    tep_dich = (THU_MUC_GIAO_DIEN / duong_dan).resolve()
+    if tep_dich.is_relative_to(THU_MUC_GIAO_DIEN.resolve()) and tep_dich.is_file():
+        return send_from_directory(THU_MUC_GIAO_DIEN, duong_dan)
+    return send_from_directory(THU_MUC_GIAO_DIEN, "index.html")
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=os.environ.get("FLASK_DEBUG", "1") == "1")
+    dia_chi = os.environ.get("HOST", "127.0.0.1")
+    cong = int(os.environ.get("PORT", "5000"))
+    ung_dung.run(host=dia_chi, port=cong, debug=os.environ.get("FLASK_DEBUG", "0") == "1")

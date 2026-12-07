@@ -1,49 +1,54 @@
 import { useMemo, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { fmt } from '../format.js'
+import { dinh_dang_so } from '../format.js'
 
-export default function ConvergenceChart({ convergence, label }) {
-  const [scale, setScale] = useState('log')
+export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
+  const [thang_do, dat_thang_do] = useState('log')
 
-  const { data, hasNonPositive } = useMemo(() => {
-    const { iteration, best } = convergence
-    let hasNonPositive = false
-    const data = iteration.map((t, i) => {
-      const v = best[i]
-      if (v <= 0) hasNonPositive = true
-      return { t, best: v, logBest: v > 0 ? v : null }
+  const { du_lieu, co_gia_tri_khong_duong, co_gia_tri_duong } = useMemo(() => {
+    const { vong_lap, gia_tri } = hoi_tu
+    let co_khong_duong = false
+    let co_duong = false
+    const mang = vong_lap.map((t, i) => {
+      const f = gia_tri[i]
+      if (f <= 0) co_khong_duong = true
+      else co_duong = true
+      return { t, f, f_log: f > 0 ? f : null }
     })
-    return { data, hasNonPositive }
-  }, [convergence])
+    return { du_lieu: mang, co_gia_tri_khong_duong: co_khong_duong, co_gia_tri_duong: co_duong }
+  }, [hoi_tu])
 
-  const isLog = scale === 'log'
+  const dung_log = thang_do === 'log' && co_gia_tri_duong
 
   return (
     <div className="flex h-full flex-col">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-700">Biểu đồ hội tụ</h3>
+        <h3 className="text-sm font-semibold text-slate-700">Biểu đồ hội tụ f(X*)</h3>
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
           {[
-            ['log', 'Thang log'],
-            ['linear', 'Tuyến tính'],
-          ].map(([key, text]) => (
+            ['log', 'Thang lôgarit'],
+            ['tuyen_tinh', 'Tuyến tính'],
+          ].map(([khoa, chu]) => (
             <button
-              key={key}
+              key={khoa}
               type="button"
-              onClick={() => setScale(key)}
-              className={`rounded-md px-3 py-1 font-medium transition ${
-                scale === key ? 'bg-white text-sky-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              onClick={() => dat_thang_do(khoa)}
+              disabled={khoa === 'log' && !co_gia_tri_duong}
+              className={`rounded-md px-3 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                (khoa === 'log' ? dung_log : !dung_log)
+                  ? 'bg-white text-sky-700 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              {text}
+              {chu}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="min-h-72 flex-1">
-        <ResponsiveContainer width="100%" height="100%" minHeight={288}>
-          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
+      <div className="h-72 w-full sm:h-80">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={du_lieu} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
             <CartesianGrid strokeDasharray="4 4" stroke="#e2e8f0" />
             <XAxis
               dataKey="t"
@@ -53,25 +58,25 @@ export default function ConvergenceChart({ convergence, label }) {
               label={{ value: 'Vòng lặp (t)', position: 'insideBottom', offset: -12, fontSize: 12, fill: '#64748b' }}
             />
             <YAxis
-              scale={isLog ? 'log' : 'auto'}
-              domain={isLog ? ['auto', 'auto'] : [0, 'auto']}
-              allowDataOverflow={isLog}
-              tickFormatter={(v) => fmt(v, 3)}
+              scale={dung_log ? 'log' : 'auto'}
+              domain={dung_log ? ['auto', 'auto'] : [0, 'auto']}
+              allowDataOverflow={dung_log}
+              tickFormatter={(v) => dinh_dang_so(v, 3)}
               tick={{ fontSize: 12, fill: '#64748b' }}
               width={72}
             />
             <Tooltip
-              formatter={(v) => [fmt(v), 'Best fitness']}
-              labelFormatter={(t) => `Vòng lặp ${t}`}
+              formatter={(v) => [dinh_dang_so(v), 'f(X*)']}
+              labelFormatter={(t) => `Vòng lặp t = ${t}`}
               contentStyle={{ borderRadius: 8, borderColor: '#e2e8f0', fontSize: 12 }}
             />
             <Line
               type="monotone"
-              dataKey={isLog ? 'logBest' : 'best'}
-              name={label}
-              stroke="#0284c7"
+              dataKey={dung_log ? 'f_log' : 'f'}
+              name={nhan}
+              stroke={mau_duong || '#0284c7'}
               strokeWidth={2.5}
-              dot={false}
+              dot={du_lieu.length <= 1 ? { r: 4 } : false}
               isAnimationActive={false}
               connectNulls={false}
             />
@@ -79,9 +84,11 @@ export default function ConvergenceChart({ convergence, label }) {
         </ResponsiveContainer>
       </div>
 
-      {isLog && hasNonPositive && (
+      {thang_do === 'log' && co_gia_tri_khong_duong && (
         <p className="mt-2 text-xs text-amber-600">
-          Một số giá trị ≤ 0 (đã đạt tối ưu tuyệt đối) không hiển thị được trên thang log – chuyển sang “Tuyến tính” để xem đầy đủ.
+          {co_gia_tri_duong
+            ? 'Một số giá trị f ≤ 0 không hiển thị được trên thang lôgarit — chuyển sang “Tuyến tính” để xem đầy đủ.'
+            : 'Tất cả giá trị đều f ≤ 0 nên biểu đồ tự động hiển thị theo thang “Tuyến tính”.'}
         </p>
       )}
     </div>

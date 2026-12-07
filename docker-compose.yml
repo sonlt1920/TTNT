@@ -1,0 +1,6 @@
+services:
+  web_toi_uu:
+    build: .
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
