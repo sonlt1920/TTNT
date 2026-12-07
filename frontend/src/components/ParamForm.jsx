@@ -1,9 +1,9 @@
 const TRUONG_CHUNG = [
-  { khoa: 'D', nhan: 'Số chiều (D)', goi_y: 'Số nguyên dương (VD: 2, 10, 30)', buoc: 1, min: 1, max: 1000 },
+  { khoa: 'D', nhan: 'Số chiều (D)', goi_y: 'Số nguyên dương (1 – 1000)', buoc: 1, min: 1, max: 1000 },
   { khoa: 'can_duoi', nhan: 'Cận dưới (lb)', goi_y: 'Giới hạn dưới mỗi biến', buoc: 'any' },
   { khoa: 'can_tren', nhan: 'Cận trên (ub)', goi_y: 'Giới hạn trên mỗi biến', buoc: 'any' },
-  { khoa: 'N', nhan: 'Quần thể (N)', goi_y: 'Số cá thể trong quần thể', buoc: 1, min: 2, max: 2000 },
-  { khoa: 'T', nhan: 'Số vòng lặp (T)', goi_y: 'Số thế hệ tối đa', buoc: 1, min: 1, max: 20000 },
+  { khoa: 'N', nhan: 'Kích thước quần thể (N)', goi_y: 'Số nguyên (2 – 2000)', buoc: 1, min: 2, max: 2000 },
+  { khoa: 'T', nhan: 'Số vòng lặp (T)', goi_y: 'Số nguyên (1 – 20000)', buoc: 1, min: 1, max: 20000 },
 ]
 
 const TRUONG_TSO = [
@@ -13,10 +13,10 @@ const TRUONG_TSO = [
 ]
 
 const TRUONG_CLONALG = [
-  { khoa: 'n', nhan: 'Số kháng thể chọn lọc (n)', goi_y: 'Số nguyên trong [1, N]', buoc: 1, min: 1, max: 2000 },
-  { khoa: 'beta', nhan: 'Hệ số nhân bản (β)', goi_y: 'Số thực trong [0.1, 10]', buoc: 'any', min: 0.1, max: 10 },
-  { khoa: 'rho', nhan: 'Hệ số đột biến (ρ)', goi_y: 'Số thực trong [0.1, 10]', buoc: 'any', min: 0.1, max: 10 },
-  { khoa: 'd', nhan: 'Số cá thể thay thế (d)', goi_y: 'Số nguyên trong [0, N - 1]', buoc: 1, min: 0, max: 1999 },
+  { khoa: 'n', nhan: 'Số kháng thể chọn lọc (n)', goi_y: 'Số nguyên thuộc [1, N]', buoc: 1, min: 1, max: 2000 },
+  { khoa: 'beta', nhan: 'Hệ số nhân bản (β)', goi_y: 'Số thực thuộc [0.1, 10]', buoc: 'any', min: 0.1, max: 10 },
+  { khoa: 'rho', nhan: 'Hệ số đột biến (ρ)', goi_y: 'Số thực thuộc [0.1, 10]', buoc: 'any', min: 0.1, max: 10 },
+  { khoa: 'd', nhan: 'Số cá thể thay thế (d)', goi_y: 'Số nguyên thuộc [0, N - 1]', buoc: 1, min: 0, max: 1999 },
   { khoa: 'hat_giong', nhan: 'Hạt giống ngẫu nhiên (tuỳ chọn)', goi_y: 'Bỏ trống để chạy ngẫu nhiên', buoc: 1, min: 0, bat_buoc: false },
 ]
 
@@ -42,27 +42,15 @@ export default function BieuMauThamSo({
 
   return (
     <form onSubmit={gui_bieu_mau} className="card p-5 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span
-            className={`grid size-7 place-items-center rounded-lg text-sm font-bold ${
-              la_clonalg ? 'bg-violet-100 text-violet-700' : 'bg-sky-100 text-sky-700'
-            }`}
-          >
-            1
-          </span>
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Tham số đầu vào — {la_clonalg ? 'CLONALG' : 'Tuna Swarm (TSO)'}
-            </h2>
-          </div>
-        </div>
-        <span className="text-xs text-slate-400">Nhập trực tiếp toàn bộ tham số cần chạy</span>
+      <div className="mb-5 border-b border-slate-100 pb-3">
+        <h2 className="text-lg font-bold text-slate-900">
+          Tham số đầu vào — {la_clonalg ? 'CLONALG' : 'Tuna Swarm (TSO)'}
+        </h2>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-700">Hàm mục tiêu f(x)</span>
+          <span className="mb-1 block text-sm font-semibold text-slate-800">Hàm mục tiêu f(x)</span>
           <select
             value={tham_so.ham_muc_tieu}
             onChange={cap_nhat('ham_muc_tieu')}
@@ -77,7 +65,7 @@ export default function BieuMauThamSo({
               </option>
             ))}
           </select>
-          <span className="mt-1 block text-xs text-slate-400">Chọn bài toán kiểm chuẩn</span>
+          <span className="mt-1 block text-xs text-slate-500">Bài toán kiểm chuẩn</span>
         </label>
 
         {danh_sach_truong.map((tr) => {
@@ -91,7 +79,7 @@ export default function BieuMauThamSo({
                 : tr.max
           return (
             <label key={tr.khoa} className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">{tr.nhan}</span>
+              <span className="mb-1 block text-sm font-semibold text-slate-800">{tr.nhan}</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -103,9 +91,9 @@ export default function BieuMauThamSo({
                 placeholder="Nhập giá trị..."
                 required={tr.bat_buoc !== false}
                 disabled={dang_chay}
-                className="field-input font-mono"
+                className="field-input"
               />
-              <span className="mt-1 block text-xs text-slate-400">{tr.goi_y}</span>
+              <span className="mt-1 block text-xs text-slate-500">{tr.goi_y}</span>
             </label>
           )
         })}
@@ -115,27 +103,19 @@ export default function BieuMauThamSo({
         <button
           type="submit"
           disabled={dang_chay}
-          className={`inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed ${
-            la_clonalg
-              ? 'bg-violet-600 hover:bg-violet-700 focus-visible:ring-violet-500/40 disabled:bg-violet-400'
-              : 'bg-sky-600 hover:bg-sky-700 focus-visible:ring-sky-500/40 disabled:bg-sky-400'
-          }`}
+          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-base font-semibold text-white transition hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-slate-900/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-slate-400"
         >
-          {dang_chay ? (
+          {dang_chay && (
             <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-          ) : (
-            <svg viewBox="0 0 20 20" fill="currentColor" className="size-4">
-              <path d="M6.3 2.84A1.5 1.5 0 0 0 4 4.11v11.78a1.5 1.5 0 0 0 2.3 1.27l9.34-5.89a1.5 1.5 0 0 0 0-2.54L6.3 2.84Z" />
-            </svg>
           )}
-          {dang_chay ? 'Đang chạy…' : `Chạy ${la_clonalg ? 'CLONALG' : 'Tuna Swarm'}`}
+          {dang_chay ? 'Đang tính toán…' : `Chạy ${la_clonalg ? 'CLONALG' : 'Tuna Swarm'}`}
         </button>
 
         {dang_chay ? (
           <button
             type="button"
             onClick={khi_huy}
-            className="rounded-lg border border-rose-200 bg-white px-4 py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+            className="rounded-lg border border-rose-300 bg-white px-4 py-2.5 text-base font-medium text-rose-700 transition hover:bg-rose-50"
           >
             Huỷ
           </button>
@@ -143,13 +123,11 @@ export default function BieuMauThamSo({
           <button
             type="button"
             onClick={khi_xoa_trang}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-base font-medium text-slate-700 transition hover:bg-slate-50"
           >
             Xoá trắng
           </button>
         )}
-
-        <span className="text-xs text-slate-400">Kết quả sẽ hiển thị ngay bên dưới sau khi chạy.</span>
       </div>
     </form>
   )

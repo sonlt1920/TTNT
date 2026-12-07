@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: ttnt-tso-clonalg
+    runtime: docker
+    plan: free
+    autoDeploy: true

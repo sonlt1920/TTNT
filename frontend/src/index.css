@@ -1,16 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Times New Roman", Times, Georgia, serif;
+  --font-mono: "Times New Roman", Times, Georgia, serif;
+}
+
+@layer base {
+  body {
+    font-family: "Times New Roman", Times, Georgia, serif;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+    @apply rounded-xl border border-slate-200 bg-white shadow-xs;
   }
   .field-input {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800
-      shadow-xs transition outline-none placeholder:text-slate-400
-      focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 disabled:bg-slate-100;
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900
+      transition outline-none placeholder:text-slate-400
+      focus:border-slate-700 focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-100;
   }
 }
