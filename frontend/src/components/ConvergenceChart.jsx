@@ -52,7 +52,7 @@ export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
     <div className="flex h-full flex-col">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-bold text-slate-900">
-          {la_so_sanh ? 'Biểu đồ hội tụ của TSO, PSO và GA' : 'Biểu đồ hội tụ f(X*)'}
+          {la_so_sanh ? 'Biểu đồ hội tụ của TSO, PSO và GA' : 'Biểu đồ hội tụ tối ưu f(X*)'}
         </h3>
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
           {[

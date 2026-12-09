@@ -125,19 +125,19 @@ def phan_tich_du_lieu(du_lieu):
     elif thuat_toan == "clonalg":
         if tham_so["n"] is not None and tham_so["N"] is not None and not 1 <= tham_so["n"] <= tham_so["N"]:
             danh_sach_loi.append("Số kháng thể chọn lọc (n) phải trong [1, N].")
-        if tham_so["beta"] is not None and not 1 <= tham_so["beta"] <= 500:
-            danh_sach_loi.append("Hệ số nhân bản (β) phải trong [1, 500].")
-        if tham_so["rho"] is not None and not 0.01 <= tham_so["rho"] <= 10:
-            danh_sach_loi.append("Tỉ lệ đột biến (ρ) phải trong [0.01, 10].")
-        if tham_so["d"] is not None and tham_so["N"] is not None and not 0 <= tham_so["d"] <= tham_so["N"]:
-            danh_sach_loi.append("Số tế bào ngẫu nhiên (d) phải trong [0, N].")
+        if tham_so["beta"] is not None and not 0.01 <= tham_so["beta"] <= 10:
+            danh_sach_loi.append("Hệ số nhân bản (β) phải trong [0.01, 10].")
+        if tham_so["rho"] is not None and not 0.1 <= tham_so["rho"] <= 20:
+            danh_sach_loi.append("Hệ số đột biến (ρ) phải trong [0.1, 20].")
+        if tham_so["d"] is not None and tham_so["N"] is not None and not 0 <= tham_so["d"] < tham_so["N"]:
+            danh_sach_loi.append("Số cá thể thay thế (d) phải trong [0, N - 1].")
 
     if not danh_sach_loi:
         if thuat_toan == "tso":
             khoi_luong = tham_so["D"] * tham_so["N"] * tham_so["T"] * tham_so["so_lan"] * 3
         else:
             thu_hang = np.arange(1, tham_so["n"] + 1, dtype=float)
-            tong_ban_sao = int(np.sum(np.maximum(1, np.floor(tham_so["beta"] / thu_hang))))
+            tong_ban_sao = int(np.sum(np.minimum(200, np.maximum(1, np.round(tham_so["beta"] * tham_so["N"] / thu_hang)))))
             khoi_luong = tham_so["D"] * (tong_ban_sao + tham_so["d"]) * tham_so["T"]
         if khoi_luong > GIOI_HAN_KHOI_LUONG:
             danh_sach_loi.append("Bài toán quá lớn so với giới hạn máy chủ. Hãy giảm tham số.")

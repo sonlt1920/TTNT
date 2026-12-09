@@ -15,9 +15,9 @@ const TRUONG_TSO = [
 
 const TRUONG_CLONALG = [
   { khoa: 'n', nhan: 'Số kháng thể chọn lọc (n)', goi_y: 'Số nguyên thuộc [1, N]', buoc: 1, min: 1, max: 2000 },
-  { khoa: 'beta', nhan: 'Hệ số nhân bản (β)', goi_y: 'Số thuộc [1, 500] (VD: 20)', buoc: 'any', min: 1, max: 500 },
-  { khoa: 'rho', nhan: 'Tỉ lệ đột biến (ρ)', goi_y: 'Số thực thuộc [0.01, 10] (VD: 0.2)', buoc: 'any', min: 0.01, max: 10 },
-  { khoa: 'd', nhan: 'Số tế bào ngẫu nhiên (d)', goi_y: 'Số nguyên thuộc [0, N]', buoc: 1, min: 0, max: 2000 },
+  { khoa: 'beta', nhan: 'Hệ số nhân bản (β)', goi_y: 'Số thực thuộc [0.01, 10]', buoc: 'any', min: 0.01, max: 10 },
+  { khoa: 'rho', nhan: 'Hệ số đột biến (ρ)', goi_y: 'Số thực thuộc [0.1, 20]', buoc: 'any', min: 0.1, max: 20 },
+  { khoa: 'd', nhan: 'Số cá thể thay thế (d)', goi_y: 'Số nguyên thuộc [0, N - 1]', buoc: 1, min: 0, max: 1999 },
   { khoa: 'hat_giong', nhan: 'Hạt giống ngẫu nhiên (tuỳ chọn)', goi_y: 'Bỏ trống để chạy ngẫu nhiên', buoc: 1, min: 0, bat_buoc: false },
 ]
 
@@ -73,9 +73,11 @@ export default function BieuMauThamSo({
           const min_hien_tai = tr.khoa === 'D' && tham_so.ham_muc_tieu === 'rosenbrock' ? 2 : tr.min
           const so_N = Number(tham_so.N)
           const max_hien_tai =
-            (tr.khoa === 'n' || tr.khoa === 'd') && so_N >= 2
+            tr.khoa === 'n' && so_N >= 2
               ? so_N
-              : tr.max
+              : tr.khoa === 'd' && so_N >= 2
+                ? so_N - 1
+                : tr.max
           return (
             <label key={tr.khoa} className="block">
               <span className="mb-1 block text-sm font-semibold text-slate-800">{tr.nhan}</span>

@@ -5,51 +5,36 @@ def tao_quan_the(N, D, can_duoi, can_tren, bo_sinh):
     return bo_sinh.uniform(can_duoi, can_tren, size=(N, D))
 
 
-def danh_gia(X, f):
-    gia_tri = np.asarray(f(X), dtype=float)
+def chon_loc_khang_the(X, gia_tri, n):
     thu_tu = np.argsort(gia_tri)
-    return X[thu_tu], gia_tri[thu_tu]
+    X_xep = X[thu_tu]
+    f_xep = gia_tri[thu_tu]
+    return X_xep, f_xep, X_xep[:n], f_xep[:n]
 
 
-def nhan_ban(X_chon, f_chon, beta):
+def nhan_ban_khang_the(X_chon, f_chon, N, beta):
     n = len(X_chon)
     thu_hang = np.arange(1, n + 1, dtype=float)
-    so_ban_sao = np.maximum(1, np.floor(beta / thu_hang).astype(int))
+    so_ban_sao = np.maximum(1, np.round(beta * N / thu_hang).astype(int))
+    so_ban_sao = np.minimum(so_ban_sao, 200)
     X_ban_sao = np.repeat(X_chon, so_ban_sao, axis=0)
     f_ban_sao = np.repeat(f_chon, so_ban_sao)
-    return X_ban_sao, f_ban_sao
+    moc_ban_sao = np.cumsum(so_ban_sao)
+    return X_ban_sao, f_ban_sao, moc_ban_sao
 
 
 def sieu_dot_bien(X_ban_sao, f_ban_sao, rho, can_duoi, can_tren, bo_sinh):
-    so_luong, D = X_ban_sao.shape
-    xac_suat = f_ban_sao / (rho * 100.0)
-    chon_ca_the = bo_sinh.random(so_luong) <= xac_suat
-    if not np.any(chon_ca_the):
-        return X_ban_sao.copy()
+    f_min = float(np.min(f_ban_sao))
+    f_max = float(np.max(f_ban_sao))
+    if f_max > f_min:
+        muc_chuan = (f_max - f_ban_sao) / (f_max - f_min)
+    else:
+        muc_chuan = np.ones_like(f_ban_sao)
 
-    X_dot_bien = X_ban_sao.copy()
-    mat_na_gen = (bo_sinh.random((so_luong, D)) <= xac_suat[:, None]) & chon_ca_the[:, None]
-    if np.any(mat_na_gen):
-        gia_tri_moi = bo_sinh.uniform(can_duoi, can_tren, size=(so_luong, D))
-        X_dot_bien = np.where(mat_na_gen, gia_tri_moi, X_dot_bien)
-    return X_dot_bien
-
-
-def chon_loc(X_goc, f_goc, X_ban_sao, N, f):
-    f_ban_sao = np.asarray(f(X_ban_sao), dtype=float)
-    X_gop = np.vstack((X_goc, X_ban_sao))
-    f_gop = np.concatenate((f_goc, f_ban_sao))
-    thu_tu = np.argsort(f_gop)[:N]
-    return X_gop[thu_tu], f_gop[thu_tu], len(X_ban_sao)
-
-
-def thay_the(X_goc, f_goc, X_ngau_nhien, f_ngau_nhien, N):
-    if len(X_ngau_nhien) == 0:
-        return X_goc, f_goc
-    X_gop = np.vstack((X_goc, X_ngau_nhien))
-    f_gop = np.concatenate((f_goc, f_ngau_nhien))
-    thu_tu = np.argsort(f_gop)[:N]
-    return X_gop[thu_tu], f_gop[thu_tu]
+    ti_le_dot_bien = np.exp(-rho * muc_chuan)[:, None]
+    khoang = can_tren - can_duoi
+    nhieu = bo_sinh.normal(0.0, 1.0, size=X_ban_sao.shape) * ti_le_dot_bien * khoang * 0.15
+    return np.clip(X_ban_sao + nhieu, can_duoi, can_tren)
 
 
 class ChonLocDongVoTinh:
@@ -63,35 +48,50 @@ class ChonLocDongVoTinh:
         self.n = min(max(1, n), N)
         self.beta = beta
         self.rho = rho
-        self.d = max(0, d)
+        self.d = min(max(0, d), max(0, N - 1))
         self.hat_giong = hat_giong
 
     def toi_uu(self):
         bo_sinh = np.random.default_rng(self.hat_giong)
         X = tao_quan_the(self.N, self.D, self.can_duoi, self.can_tren, bo_sinh)
-        X, gia_tri = danh_gia(X, self.f)
+        gia_tri = np.asarray(self.f(X), dtype=float)
         so_danh_gia = self.N
 
+        chi_so_dau = int(np.argmin(gia_tri))
+        X_tot_nhat = X[chi_so_dau].copy()
+        f_tot_nhat = float(gia_tri[chi_so_dau])
         duong_hoi_tu = np.empty(self.T, dtype=float)
 
         for t in range(self.T):
-            X_chon = X[: self.n]
-            f_chon = gia_tri[: self.n]
+            X, gia_tri, X_chon, f_chon = chon_loc_khang_the(X, gia_tri, self.n)
 
-            X_ban_sao, f_ban_sao = nhan_ban(X_chon, f_chon, self.beta)
-            X_ban_sao = sieu_dot_bien(X_ban_sao, f_ban_sao, self.rho, self.can_duoi, self.can_tren, bo_sinh)
+            X_ban_sao, f_ban_sao, moc_ban_sao = nhan_ban_khang_the(X_chon, f_chon, self.N, self.beta)
+            X_dot_bien = sieu_dot_bien(X_ban_sao, f_ban_sao, self.rho, self.can_duoi, self.can_tren, bo_sinh)
+            f_dot_bien = np.asarray(self.f(X_dot_bien), dtype=float)
+            so_danh_gia += len(X_dot_bien)
 
-            X, gia_tri, danh_gia_ban_sao = chon_loc(X, gia_tri, X_ban_sao, self.N, self.f)
-            so_danh_gia += danh_gia_ban_sao
+            bat_dau = 0
+            for i, ket_thuc in enumerate(moc_ban_sao):
+                nhom_f = f_dot_bien[bat_dau:ket_thuc]
+                chi_so_nhom = int(np.argmin(nhom_f))
+                if nhom_f[chi_so_nhom] < gia_tri[i]:
+                    X[i] = X_dot_bien[bat_dau + chi_so_nhom]
+                    gia_tri[i] = nhom_f[chi_so_nhom]
+                bat_dau = ket_thuc
 
             if self.d > 0:
-                X_ngau_nhien = tao_quan_the(self.d, self.D, self.can_duoi, self.can_tren, bo_sinh)
-                X_ngau_nhien, f_ngau_nhien = danh_gia(X_ngau_nhien, self.f)
+                thu_tu_moi = np.argsort(gia_tri)
+                X = X[thu_tu_moi]
+                gia_tri = gia_tri[thu_tu_moi]
+                X[-self.d :] = tao_quan_the(self.d, self.D, self.can_duoi, self.can_tren, bo_sinh)
+                gia_tri[-self.d :] = np.asarray(self.f(X[-self.d :]), dtype=float)
                 so_danh_gia += self.d
-                X, gia_tri = thay_the(X, gia_tri, X_ngau_nhien, f_ngau_nhien, self.N)
 
-            duong_hoi_tu[t] = float(gia_tri[0])
+            chi_so_tot = int(np.argmin(gia_tri))
+            if gia_tri[chi_so_tot] < f_tot_nhat:
+                f_tot_nhat = float(gia_tri[chi_so_tot])
+                X_tot_nhat = X[chi_so_tot].copy()
 
-        X_tot_nhat = X[0].copy()
-        f_tot_nhat = float(gia_tri[0])
+            duong_hoi_tu[t] = f_tot_nhat
+
         return X_tot_nhat, f_tot_nhat, duong_hoi_tu, so_danh_gia
