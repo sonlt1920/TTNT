@@ -4,7 +4,12 @@ import { dinh_dang_so, dinh_dang_thoi_gian } from '../format.js'
 
 export default function KhungKetQua({ ket_qua, dang_chay, loi, thuat_toan, tieu_de }) {
   const la_clonalg = (ket_qua?.thuat_toan ?? thuat_toan) === 'clonalg'
-  const mau_duong = la_clonalg ? '#1e3a8a' : '#0f172a'
+  const la_bieu_do_so_sanh =
+    ket_qua &&
+    Array.isArray(ket_qua.hoi_tu?.tso) &&
+    Array.isArray(ket_qua.hoi_tu?.pso) &&
+    Array.isArray(ket_qua.hoi_tu?.ga)
+  const mau_duong = la_clonalg ? '#1e3a8a' : '#1f77b4'
 
   return (
     <section className="card p-5 sm:p-6">
@@ -12,7 +17,7 @@ export default function KhungKetQua({ ket_qua, dang_chay, loi, thuat_toan, tieu_
         <h2 className="text-lg font-bold text-slate-900">{tieu_de || 'Kết quả tối ưu'}</h2>
         {ket_qua && (
           <span className="text-sm text-slate-500">
-            {ket_qua.ten_ngan} · {new Date(ket_qua.thoi_diem).toLocaleTimeString('vi-VN')}
+            {ket_qua.ten_ngan} — {ket_qua.ten_ham} · {new Date(ket_qua.thoi_diem).toLocaleTimeString('vi-VN')}
           </span>
         )}
       </div>
@@ -33,7 +38,20 @@ export default function KhungKetQua({ ket_qua, dang_chay, loi, thuat_toan, tieu_
       {dang_chay && !ket_qua && <TrangThaiDangChay />}
       {!dang_chay && !ket_qua && !loi && <TrangThaiTrong />}
 
-      {ket_qua && (
+      {ket_qua && la_bieu_do_so_sanh && (
+        <div className={`space-y-4 transition-opacity ${dang_chay ? 'pointer-events-none opacity-50' : ''}`}>
+          <div className="rounded-lg border border-slate-200 p-4 sm:p-5">
+            <BieuDoHoiTu
+              hoi_tu={ket_qua.hoi_tu}
+              nhan={`${ket_qua.ten_ngan} (${ket_qua.ten_ham})`}
+              mau_duong={mau_duong}
+            />
+          </div>
+          <TomTatThamSo tham_so={ket_qua.tham_so} />
+        </div>
+      )}
+
+      {ket_qua && !la_bieu_do_so_sanh && (
         <div className={`space-y-6 transition-opacity ${dang_chay ? 'pointer-events-none opacity-50' : ''}`}>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <OThongSo nhan="Giá trị tối ưu f(X*)" gia_tri={dinh_dang_so(ket_qua.f_tot_nhat)} noi_bat />
@@ -89,6 +107,7 @@ function TomTatThamSo({ tham_so }) {
       : [
           ['a', tham_so.a],
           ['z', tham_so.z],
+          ...(tham_so.so_lan ? [['số lần', tham_so.so_lan]] : []),
         ]),
     ...(tham_so.hat_giong !== null && tham_so.hat_giong !== undefined ? [['seed', tham_so.hat_giong]] : []),
   ]

@@ -23,6 +23,7 @@ function tao_tham_so_tso_trong() {
     T: '',
     a: '',
     z: '',
+    so_lan: '',
     hat_giong: '',
   }
 }

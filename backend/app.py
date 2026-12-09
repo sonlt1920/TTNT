@@ -10,13 +10,14 @@ if str(THU_MUC_BACKEND) not in sys.path:
     sys.path.insert(0, str(THU_MUC_BACKEND))
 
 from clonalg import ChonLocDongVoTinh
-from tso import DANH_SACH_HAM, ToiUuBayCaNgu
+from tso import DANH_SACH_HAM, chay_so_sanh_tso
 
 THU_MUC_GIAO_DIEN = THU_MUC_BACKEND.parent / "frontend" / "dist"
 
 GIOI_HAN_D = 1000
 GIOI_HAN_N = 2000
 GIOI_HAN_T = 20000
+GIOI_HAN_SO_LAN = 50
 GIOI_HAN_KHOI_LUONG = 5e8
 GIOI_HAN_DIEM_BIEU_DO = 1000
 
@@ -90,6 +91,7 @@ def phan_tich_du_lieu(du_lieu):
     if thuat_toan == "tso":
         tham_so["a"] = doc_so("a", float, "Hệ số a")
         tham_so["z"] = doc_so("z", float, "Xác suất z")
+        tham_so["so_lan"] = doc_so("so_lan", int, "Số lần chạy trung bình")
     elif thuat_toan == "clonalg":
         tham_so["n"] = doc_so("n", int, "Số kháng thể chọn lọc (n)")
         tham_so["beta"] = doc_so("beta", float, "Hệ số nhân bản (β)")
@@ -118,24 +120,27 @@ def phan_tich_du_lieu(du_lieu):
         for k, nhan in (("a", "Hệ số a"), ("z", "Xác suất z")):
             if tham_so[k] is not None and not 0 <= tham_so[k] <= 1:
                 danh_sach_loi.append(f"{nhan} phải nằm trong [0, 1].")
+        if tham_so["so_lan"] is not None and not 1 <= tham_so["so_lan"] <= GIOI_HAN_SO_LAN:
+            danh_sach_loi.append(f"Số lần chạy trung bình phải trong [1, {GIOI_HAN_SO_LAN}].")
     elif thuat_toan == "clonalg":
         if tham_so["n"] is not None and tham_so["N"] is not None and not 1 <= tham_so["n"] <= tham_so["N"]:
             danh_sach_loi.append("Số kháng thể chọn lọc (n) phải trong [1, N].")
-        if tham_so["beta"] is not None and not 0.1 <= tham_so["beta"] <= 10:
-            danh_sach_loi.append("Hệ số nhân bản (β) phải trong [0.1, 10].")
-        if tham_so["rho"] is not None and not 0.1 <= tham_so["rho"] <= 10:
-            danh_sach_loi.append("Hệ số đột biến (ρ) phải trong [0.1, 10].")
-        if tham_so["d"] is not None and tham_so["N"] is not None and not 0 <= tham_so["d"] < tham_so["N"]:
-            danh_sach_loi.append("Số cá thể thay thế (d) phải trong [0, N - 1].")
+        if tham_so["beta"] is not None and not 1 <= tham_so["beta"] <= 500:
+            danh_sach_loi.append("Hệ số nhân bản (β) phải trong [1, 500].")
+        if tham_so["rho"] is not None and not 0.01 <= tham_so["rho"] <= 10:
+            danh_sach_loi.append("Tỉ lệ đột biến (ρ) phải trong [0.01, 10].")
+        if tham_so["d"] is not None and tham_so["N"] is not None and not 0 <= tham_so["d"] <= tham_so["N"]:
+            danh_sach_loi.append("Số tế bào ngẫu nhiên (d) phải trong [0, N].")
 
     if not danh_sach_loi:
-        khoi_luong = tham_so["D"] * tham_so["N"] * tham_so["T"]
-        if thuat_toan == "clonalg":
+        if thuat_toan == "tso":
+            khoi_luong = tham_so["D"] * tham_so["N"] * tham_so["T"] * tham_so["so_lan"] * 3
+        else:
             thu_hang = np.arange(1, tham_so["n"] + 1, dtype=float)
-            tong_ban_sao = int(np.sum(np.minimum(200, np.maximum(1, np.round(tham_so["beta"] * tham_so["N"] / thu_hang)))))
+            tong_ban_sao = int(np.sum(np.maximum(1, np.floor(tham_so["beta"] / thu_hang))))
             khoi_luong = tham_so["D"] * (tong_ban_sao + tham_so["d"]) * tham_so["T"]
         if khoi_luong > GIOI_HAN_KHOI_LUONG:
-            danh_sach_loi.append("Bài toán quá lớn so với giới hạn máy chủ. Hãy giảm D, N, T hoặc β.")
+            danh_sach_loi.append("Bài toán quá lớn so với giới hạn máy chủ. Hãy giảm tham số.")
 
     return tham_so, danh_sach_loi
 
@@ -168,29 +173,61 @@ def chay_toi_uu():
             d=tham_so["d"],
             hat_giong=tham_so["hat_giong"],
         )
-    else:
-        bo_giai = ToiUuBayCaNgu(
-            f=thong_tin_ham["ham"],
-            D=tham_so["D"],
-            can_duoi=tham_so["can_duoi"],
-            can_tren=tham_so["can_tren"],
-            N=tham_so["N"],
-            T=tham_so["T"],
-            a=tham_so["a"],
-            z=tham_so["z"],
-            hat_giong=tham_so["hat_giong"],
-        )
+        X_tot_nhat, f_tot_nhat, duong_hoi_tu, so_danh_gia = bo_giai.toi_uu()
+        thoi_gian_ms = (time.perf_counter() - bat_dau) * 1000
 
-    X_tot_nhat, f_tot_nhat, duong_hoi_tu, so_danh_gia = bo_giai.toi_uu()
+        if not np.isfinite(f_tot_nhat) or not np.all(np.isfinite(X_tot_nhat)) or not np.all(np.isfinite(duong_hoi_tu)):
+            return jsonify({
+                "loi": "Giá trị tính toán bị tràn số.",
+                "chi_tiet": ["Hãy thu hẹp khoảng cận dưới và cận trên."],
+            }), 400
+
+        so_diem = len(duong_hoi_tu)
+        chi_so = np.unique(np.linspace(0, so_diem - 1, min(so_diem, GIOI_HAN_DIEM_BIEU_DO)).astype(int))
+
+        return jsonify({
+            "thuat_toan": thong_tin_tt["ma"],
+            "ten_thuat_toan": thong_tin_tt["ten"],
+            "ten_ngan": thong_tin_tt["ten_ngan"],
+            "ten_ham": thong_tin_ham["ten"],
+            "tham_so": tham_so,
+            "f_tot_nhat": f_tot_nhat,
+            "X_tot_nhat": X_tot_nhat.tolist(),
+            "hoi_tu": {
+                "vong_lap": (chi_so + 1).tolist(),
+                "gia_tri": duong_hoi_tu[chi_so].tolist(),
+            },
+            "so_vong_lap": so_diem,
+            "so_danh_gia": int(so_danh_gia),
+            "thoi_gian_ms": thoi_gian_ms,
+        })
+
+    X_tot_nhat, f_tot_nhat, tso_tb, pso_tb, ga_tb, so_danh_gia = chay_so_sanh_tso(
+        f=thong_tin_ham["ham"],
+        D=tham_so["D"],
+        can_duoi=tham_so["can_duoi"],
+        can_tren=tham_so["can_tren"],
+        N=tham_so["N"],
+        T=tham_so["T"],
+        a=tham_so["a"],
+        z=tham_so["z"],
+        so_lan=tham_so["so_lan"],
+        hat_giong=tham_so["hat_giong"],
+    )
     thoi_gian_ms = (time.perf_counter() - bat_dau) * 1000
 
-    if not np.isfinite(f_tot_nhat) or not np.all(np.isfinite(X_tot_nhat)) or not np.all(np.isfinite(duong_hoi_tu)):
+    if (
+        not np.isfinite(f_tot_nhat)
+        or not np.all(np.isfinite(tso_tb))
+        or not np.all(np.isfinite(pso_tb))
+        or not np.all(np.isfinite(ga_tb))
+    ):
         return jsonify({
             "loi": "Giá trị tính toán bị tràn số.",
             "chi_tiet": ["Hãy thu hẹp khoảng cận dưới và cận trên."],
         }), 400
 
-    so_diem = len(duong_hoi_tu)
+    so_diem = len(tso_tb)
     chi_so = np.unique(np.linspace(0, so_diem - 1, min(so_diem, GIOI_HAN_DIEM_BIEU_DO)).astype(int))
 
     return jsonify({
@@ -203,7 +240,10 @@ def chay_toi_uu():
         "X_tot_nhat": X_tot_nhat.tolist(),
         "hoi_tu": {
             "vong_lap": (chi_so + 1).tolist(),
-            "gia_tri": duong_hoi_tu[chi_so].tolist(),
+            "gia_tri": tso_tb[chi_so].tolist(),
+            "tso": tso_tb[chi_so].tolist(),
+            "pso": pso_tb[chi_so].tolist(),
+            "ga": ga_tb[chi_so].tolist(),
         },
         "so_vong_lap": so_diem,
         "so_danh_gia": int(so_danh_gia),

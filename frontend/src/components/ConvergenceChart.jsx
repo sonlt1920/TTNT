@@ -1,14 +1,42 @@
 import { useMemo, useState } from 'react'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { dinh_dang_so } from '../format.js'
 
 export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
-  const [thang_do, dat_thang_do] = useState('log')
+  const la_so_sanh =
+    Array.isArray(hoi_tu?.tso) &&
+    Array.isArray(hoi_tu?.pso) &&
+    Array.isArray(hoi_tu?.ga)
+
+  const [thang_do, dat_thang_do] = useState(la_so_sanh ? 'tuyen_tinh' : 'log')
 
   const { du_lieu, co_gia_tri_khong_duong, co_gia_tri_duong } = useMemo(() => {
-    const { vong_lap, gia_tri } = hoi_tu
+    const { vong_lap, gia_tri, tso, pso, ga } = hoi_tu
     let co_khong_duong = false
     let co_duong = false
+
+    if (la_so_sanh) {
+      const mang = vong_lap.map((t, i) => {
+        const v_tso = tso[i]
+        const v_pso = pso[i]
+        const v_ga = ga[i]
+        for (const v of [v_tso, v_pso, v_ga]) {
+          if (v <= 0) co_khong_duong = true
+          else co_duong = true
+        }
+        return {
+          t,
+          tso: v_tso,
+          pso: v_pso,
+          ga: v_ga,
+          tso_log: v_tso > 0 ? v_tso : null,
+          pso_log: v_pso > 0 ? v_pso : null,
+          ga_log: v_ga > 0 ? v_ga : null,
+        }
+      })
+      return { du_lieu: mang, co_gia_tri_khong_duong: co_khong_duong, co_gia_tri_duong: co_duong }
+    }
+
     const mang = vong_lap.map((t, i) => {
       const f = gia_tri[i]
       if (f <= 0) co_khong_duong = true
@@ -16,18 +44,20 @@ export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
       return { t, f, f_log: f > 0 ? f : null }
     })
     return { du_lieu: mang, co_gia_tri_khong_duong: co_khong_duong, co_gia_tri_duong: co_duong }
-  }, [hoi_tu])
+  }, [hoi_tu, la_so_sanh])
 
   const dung_log = thang_do === 'log' && co_gia_tri_duong
 
   return (
     <div className="flex h-full flex-col">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-bold text-slate-800">Biểu đồ hội tụ f(X*)</h3>
+        <h3 className="text-base font-bold text-slate-900">
+          {la_so_sanh ? 'Biểu đồ hội tụ của TSO, PSO và GA' : 'Biểu đồ hội tụ f(X*)'}
+        </h3>
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
           {[
-            ['log', 'Thang lôgarit'],
             ['tuyen_tinh', 'Tuyến tính'],
+            ['log', 'Thang lôgarit'],
           ].map(([khoa, chu]) => (
             <button
               key={khoa}
@@ -46,21 +76,21 @@ export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
         </div>
       </div>
 
-      <div className="h-72 w-full sm:h-80">
+      <div className={la_so_sanh ? 'h-96 w-full' : 'h-72 w-full sm:h-80'}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={du_lieu} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
+          <LineChart data={du_lieu} margin={{ top: 12, right: 24, bottom: 28, left: 20 }}>
             <CartesianGrid strokeDasharray="4 4" stroke="#e2e8f0" />
             <XAxis
               dataKey="t"
               type="number"
               domain={['dataMin', 'dataMax']}
-              tick={{ fontSize: 13, fill: '#475569', fontFamily: 'Times New Roman, Times, serif' }}
+              tick={{ fontSize: 13, fill: '#334155', fontFamily: 'Times New Roman, Times, serif' }}
               label={{
-                value: 'Vòng lặp (t)',
+                value: 'Số vòng lặp (Iterations)',
                 position: 'insideBottom',
-                offset: -12,
-                fontSize: 13,
-                fill: '#475569',
+                offset: -16,
+                fontSize: 14,
+                fill: '#1e293b',
                 fontFamily: 'Times New Roman, Times, serif',
               }}
             />
@@ -69,11 +99,18 @@ export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
               domain={dung_log ? ['auto', 'auto'] : [0, 'auto']}
               allowDataOverflow={dung_log}
               tickFormatter={(v) => dinh_dang_so(v, 3)}
-              tick={{ fontSize: 13, fill: '#475569', fontFamily: 'Times New Roman, Times, serif' }}
-              width={74}
+              tick={{ fontSize: 13, fill: '#334155', fontFamily: 'Times New Roman, Times, serif' }}
+              width={78}
+              label={{
+                value: 'Giá trị hàm mục tiêu (Fitness)',
+                angle: -90,
+                position: 'insideLeft',
+                offset: -8,
+                style: { textAnchor: 'middle', fontSize: 14, fill: '#1e293b', fontFamily: 'Times New Roman, Times, serif' },
+              }}
             />
             <Tooltip
-              formatter={(v) => [dinh_dang_so(v), 'f(X*)']}
+              formatter={(v, ten) => [dinh_dang_so(v), ten]}
               labelFormatter={(t) => `Vòng lặp t = ${t}`}
               contentStyle={{
                 borderRadius: 6,
@@ -82,16 +119,58 @@ export default function BieuDoHoiTu({ hoi_tu, nhan, mau_duong }) {
                 fontFamily: 'Times New Roman, Times, serif',
               }}
             />
-            <Line
-              type="monotone"
-              dataKey={dung_log ? 'f_log' : 'f'}
-              name={nhan}
-              stroke={mau_duong || '#0f172a'}
-              strokeWidth={2.2}
-              dot={du_lieu.length <= 1 ? { r: 4 } : false}
-              isAnimationActive={false}
-              connectNulls={false}
-            />
+            {la_so_sanh && (
+              <Legend
+                verticalAlign="top"
+                align="right"
+                wrapperStyle={{ fontFamily: 'Times New Roman, Times, serif', fontSize: 14, paddingBottom: 8 }}
+              />
+            )}
+            {la_so_sanh ? (
+              <>
+                <Line
+                  type="monotone"
+                  dataKey={dung_log ? 'tso_log' : 'tso'}
+                  name="TSO"
+                  stroke="#1f77b4"
+                  strokeWidth={2.2}
+                  dot={du_lieu.length <= 1 ? { r: 4 } : false}
+                  isAnimationActive={false}
+                  connectNulls={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey={dung_log ? 'pso_log' : 'pso'}
+                  name="PSO"
+                  stroke="#ff7f0e"
+                  strokeWidth={2.2}
+                  dot={du_lieu.length <= 1 ? { r: 4 } : false}
+                  isAnimationActive={false}
+                  connectNulls={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey={dung_log ? 'ga_log' : 'ga'}
+                  name="GA"
+                  stroke="#2ca02c"
+                  strokeWidth={2.2}
+                  dot={du_lieu.length <= 1 ? { r: 4 } : false}
+                  isAnimationActive={false}
+                  connectNulls={false}
+                />
+              </>
+            ) : (
+              <Line
+                type="monotone"
+                dataKey={dung_log ? 'f_log' : 'f'}
+                name={nhan}
+                stroke={mau_duong || '#0f172a'}
+                strokeWidth={2.2}
+                dot={du_lieu.length <= 1 ? { r: 4 } : false}
+                isAnimationActive={false}
+                connectNulls={false}
+              />
+            )}
           </LineChart>
         </ResponsiveContainer>
       </div>
